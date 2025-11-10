@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Captura Geo-Referenciada</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 15px; background-color: #f4f4f9; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        input, textarea, button { width: 100%; padding: 10px; margin-bottom: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { background-color: #4CAF50; color: white; border: none; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #45a049; }
+        input[readonly] { background-color: #e9e9e9; }
+        .coordenadas { display: flex; gap: 10px; }
+        .coordenadas input { flex: 1; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📝 Ficha de Campo</h1>
+
+        <p>⚠️ **Paso 1:** Pulsa "Obtener Ubicación" y **permite** el acceso a tu posición.</p>
+
+        <button type="button" onclick="obtenerUbicacion()">🔄 Obtener Ubicación y Hora</button>
+
+        <form id="datosForm">
+            <label for="fecha">FECHA:</label>
+            <input type="text" id="fecha" readonly>
+
+            <label for="hora">HORA:</label>
+            <input type="text" id="hora" readonly>
+
+            <h3>📍 Coordenadas Decimales</h3>
+            <div class="coordenadas">
+                <input type="text" id="coord_x" placeholder="X (Latitud)" readonly required>
+                <input type="text" id="coord_y" placeholder="Y (Longitud)" readonly required>
+            </div>
+
+            <label for="lugar">LUGAR (Nombre o Referencia):</label>
+            <input type="text" id="lugar" required>
+
+            <label for="informacion">INFORMACIÓN DE INTERÉS:</label>
+            <textarea id="informacion" rows="3"></textarea>
+            
+            <label for="fotografia">FOTOGRAFÍA (Sube la foto para adjuntar):</label>
+            <input type="file" id="fotografia" accept="image/*" capture="camera">
+            
+            <button type="submit">🚀 Enviar Datos al Formulario de Google</button>
+        </form>
+    </div>
+
+    <script>
+        // *** 1. CONFIGURACIÓN DEL FORMULARIO DE GOOGLE ***
+        // Reemplaza esta URL con la URL de la precarga de tu Google Form.
+        // Ejemplo: https://docs.google.com/forms/d/e/1FAIpQLScz7t.../formResponse?
+        const GOOGLE_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLScMaT2YTK1GNVkETp8Tn3sNc6oVERPnB8shczuJee5rMEt1uw/viewform?';
+
+        // Reemplaza los siguientes IDs con los 'entry.xxx' de tu formulario precargado.
+        // Cómo obtener los IDs: Crea un Form, haz clic en los tres puntos > Obtener enlace rellenado previamente, 
+        // rellena con datos de prueba, y copia la URL resultante. Los IDs serán entry. seguido de un número.
+        const ENTRY_ID = {
+            FECHA: 'entry.1254673521',  // Ejemplo de ID para el campo de Fecha/Hora
+            LUGAR: 'entry.1246110507',  // Ejemplo de ID para el campo Lugar
+            INFO:  'entry.97949210',  // Ejemplo de ID para el campo Información
+            LATITUD: 'entry.932663465', // ID para Coordenada Y
+            LONGITUD: 'entry.1197380447', // ID para Coordenada X
+            // NOTA: El campo de FOTOGRAFÍA/ADJUNTAR ARCHIVO debe ser gestionado por el Formulario de Google,
+            // no podemos precargarlo con este método.
+        };
+
+        // Función para establecer fecha y hora
+        function actualizarFechaHora() {
+            const ahora = new Date();
+            document.getElementById('fecha').value = ahora.toLocaleDateString('es-ES');
+            document.getElementById('hora').value = ahora.toLocaleTimeString('es-ES', {hour: '2-digit', minute:'2-digit', second:'2-digit'});
+        }
+        
+        // Inicializar fecha y hora al cargar
+        window.onload = actualizarFechaHora;
+
+        // *** 2. GEOLOCALIZACIÓN ***
+        function obtenerUbicacion() {
+            actualizarFechaHora(); // Asegura que la hora sea la del momento de la captura
+            if (!navigator.geolocation) {
+                alert("La geolocalización no es compatible con este dispositivo.");
+                return;
+            }
+
+            document.getElementById('coord_x').value = 'Cargando...';
+            document.getElementById('coord_y').value = 'Cargando...';
+
+            navigator.geolocation.getCurrentPosition(
+                (posicion) => {
+                    // Éxito
+                    const latitud = posicion.coords.latitude.toFixed(6); 
+                    const longitud = posicion.coords.longitude.toFixed(6);
+                    document.getElementById('coord_x').value = latitud;
+                    document.getElementById('coord_y').value = longitud;
+                }, 
+                (error) => {
+                    // Error
+                    alert(`Error de Geolocalización: ${error.message}. Por favor, active su ubicación.`);
+                    document.getElementById('coord_x').value = 'ERROR';
+                    document.getElementById('coord_y').value = 'ERROR';
+                },
+                // Opciones
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            );
+        }
+
+        // *** 3. ENVÍO DE DATOS A GOOGLE FORMS ***
+        document.getElementById('datosForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            // 1. Recoger datos
+            const lat = document.getElementById('coord_x').value;
+            const lon = document.getElementById('coord_y').value;
+            const lugar = document.getElementById('lugar').value;
+            const info = document.getElementById('informacion').value;
+            const fechaHora = document.getElementById('fecha').value + ' ' + document.getElementById('hora').value;
+
+            // 2. Validación mínima de coordenadas
+            if (lat === 'Cargando...' || lat === 'ERROR' || lat === '') {
+                alert("Por favor, obtén una ubicación válida antes de enviar.");
+                return;
+            }
+            
+            // 3. Codificar los datos para la URL (URL encoding)
+            const params = new URLSearchParams();
+            params.append(ENTRY_ID.FECHA, fechaHora);
+            params.append(ENTRY_ID.LATITUD, lat);
+            params.append(ENTRY_ID.LONGITUD, lon);
+            params.append(ENTRY_ID.LUGAR, lugar);
+            params.append(ENTRY_ID.INFO, info);
+            
+            // 4. Construir la URL completa
+            const urlFinal = `${GOOGLE_FORM_URL}${params.toString()}`;
+
+            // 5. Abrir el Formulario de Google con los datos precargados
+            window.open(urlFinal, '_blank');
+            
+            // Opcional: Reiniciar el formulario después de abrir la ventana
+            document.getElementById('datosForm').reset();
+            obtenerUbicacion(); // Vuelve a cargar la ubicación para el siguiente registro
+        });
+
+    </script>
+</body>
+</html>
